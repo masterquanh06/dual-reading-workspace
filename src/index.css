@@ -1,0 +1,151 @@
+@layer reset, theme, base, astryx-base, astryx-theme, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+@import "@astryxdesign/theme-neutral/theme.css";
+@import "@astryxdesign/core/tailwind-theme.css";
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100dvh;
+    width: 100%;
+    overflow: hidden;
+    margin: 0;
+    padding: 0;
+    background-color: #f7f5f0;
+    color: #1c1917;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+.font-jp {
+  font-family: 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
+}
+
+.font-mono-timer {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Fixed generous line-height ensures zero vertical shift across all 3 Furigana modes */
+.jp-reading-prose {
+  line-height: 2.4;
+  letter-spacing: 0.02em;
+}
+
+.jp-question-prose {
+  line-height: 2.25;
+}
+
+.furigana-ruby {
+  ruby-position: over;
+  ruby-align: center;
+}
+
+.furigana-rt {
+  font-size: 0.62em;
+  line-height: 1;
+  font-weight: 500;
+  color: #57534e;
+  user-select: none;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+
+.furigana-ruby[data-mode='show'] > .furigana-rt {
+  opacity: 1;
+  visibility: visible;
+}
+
+/*
+ * In peek & hide modes, remove horizontal width reserved by <rt> while keeping <rt>
+ * mounted in the DOM and paragraph line-height fixed (0px vertical shift on hover/tap).
+ */
+.furigana-ruby[data-mode='hide'],
+.furigana-ruby[data-mode='peek'] {
+  display: inline-block;
+  position: relative;
+  line-height: 1.25;
+}
+
+.furigana-ruby[data-mode='hide'] > .furigana-rt,
+.furigana-ruby[data-mode='peek'] > .furigana-rt {
+  position: absolute;
+  bottom: calc(100% + 1px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  z-index: 10;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background-color: rgba(255, 255, 255, 0.96);
+}
+
+.furigana-ruby[data-mode='peek'] {
+  cursor: pointer;
+  text-decoration: underline dotted rgba(120, 113, 108, 0.55);
+  text-underline-offset: 4px;
+  border-radius: 2px;
+}
+
+.furigana-ruby[data-mode='peek'][data-revealed='true'] {
+  text-decoration-color: #4338ca;
+}
+
+.furigana-ruby[data-mode='peek']:hover > .furigana-rt,
+.furigana-ruby[data-mode='peek']:focus-visible > .furigana-rt,
+.furigana-ruby[data-mode='peek'][data-revealed='true'] > .furigana-rt {
+  opacity: 1;
+  visibility: visible;
+}
+
+.furigana-ruby[data-mode='peek']:focus-visible {
+  outline: 2px solid #4338ca;
+  outline-offset: 2px;
+}
+
+.evidence-mark {
+  background-color: #fef08a;
+  color: inherit;
+  border-radius: 3px;
+  padding-block: 1px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.reading-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #d6d3d1 transparent;
+}
+
+.reading-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.reading-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.reading-scroll::-webkit-scrollbar-thumb {
+  background-color: #d6d3d1;
+  border-radius: 9999px;
+}
+
+.reading-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: #a8a29e;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .furigana-rt {
+    transition: none;
+  }
+}

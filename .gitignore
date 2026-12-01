@@ -1,0 +1,18 @@
+# Dependencies & build output
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Vercel
+.vercel/
+
+# Environment files
+.env
+.env.*
+
+# Editor & OS files
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+*.log
