@@ -1,4 +1,6 @@
-export type ExamType = 'JLPT_N3' | 'JLPT_N2' | 'TOEIC';
+export type ExamType = 'JLPT_N3' | 'JLPT_N2' | 'JLPT_N1' | 'TOEIC';
+
+export type StudySection = 'dokkai' | 'bunpou' | 'part5' | 'part6' | 'part7';
 
 export type ExamFilter = 'ALL' | 'JLPT' | 'TOEIC';
 
@@ -23,13 +25,41 @@ export interface PassageBlock {
   content: string;
 }
 
+export type StudyKeyPointCategory = 'grammar' | 'vocab' | 'trap';
+
+export interface StudyKeyPoint {
+  id: string;
+  term: string;
+  meaning: string;
+  category: StudyKeyPointCategory;
+  note?: string;
+  questionId?: string;
+}
+
+export interface AutoNoteEntry {
+  id: string;
+  exam: ExamType;
+  section: StudySection;
+  readingSetId: string;
+  readingSetTitle: string;
+  questionId: string;
+  term: string;
+  meaning: string;
+  category: StudyKeyPointCategory;
+  note?: string;
+  missCount: number;
+  lastMissedAt: number;
+}
+
 export interface ReadingSet {
   id: string;
   exam: ExamType;
+  section?: StudySection;
   title: string;
   passages: PassageBlock[];
   questions: QuestionItem[];
   targetTimeSec: number;
+  keyPoints?: StudyKeyPoint[];
 }
 
 export interface HighlightRange {
@@ -47,6 +77,8 @@ export interface PaneSessionState {
   elapsedSec: number;
   highlights: HighlightRange[];
   activePassageId: string;
+  eliminatedOptions?: Record<string, number[]>;
+  uncertainQuestionIds?: string[];
 }
 
 export interface WorkspacePersistedStateV2 {
@@ -61,6 +93,7 @@ export interface ReadingSetImportPayload {
   version?: 1;
   sets: ReadingSet[];
   mistakes?: MistakeBankEntry[];
+  notes?: AutoNoteEntry[];
 }
 
 export interface WorkspaceBackupPayload {
@@ -68,6 +101,7 @@ export interface WorkspaceBackupPayload {
   exportedAt: number;
   sets: ReadingSet[];
   mistakes: MistakeBankEntry[];
+  notes?: AutoNoteEntry[];
 }
 
 /** Deterministic SRS entry using Unix milliseconds for all timestamps */

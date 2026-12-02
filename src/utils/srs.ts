@@ -16,18 +16,19 @@ export function makeMistakeId(readingSetId: string, questionId: string): string 
 function matchesExamFilter(exam: ExamType, filter: ExamFilter): boolean {
   if (filter === 'ALL') return true;
   if (filter === 'TOEIC') return exam === 'TOEIC';
-  return exam === 'JLPT_N3' || exam === 'JLPT_N2';
+  return exam.startsWith('JLPT_');
 }
 
 /**
- * Captures every answered-wrong question into the Mistake Bank.
- * Re-missing an existing mistake resets its SRS progress and makes it immediately due.
+ * Captures every answered-wrong question and any question flagged in `uncertainIds`
+ * into the Mistake Bank. Re-capturing resets its SRS progress and makes it immediately due.
  */
 export function captureMistakes(
   readingSet: ReadingSet,
   userAnswers: Record<string, number>,
   existingEntries: MistakeBankEntry[],
   nowMs: number,
+  uncertainIds?: ReadonlySet<string>,
 ): MistakeBankEntry[] {
   const next = [...existingEntries];
   const indexById = new Map<string, number>();
@@ -40,8 +41,10 @@ export function captureMistakes(
       Number.isInteger(chosen) &&
       chosen >= 0 &&
       chosen < question.options.length;
+    const isUncertain = Boolean(uncertainIds?.has(question.id));
+    const isWrong = isAnswered && chosen !== question.answerIndex;
 
-    if (!isAnswered || chosen === question.answerIndex) continue;
+    if (!isWrong && !isUncertain) continue;
 
     const id = makeMistakeId(readingSet.id, question.id);
     const updatedEntry: MistakeBankEntry = {
@@ -49,7 +52,7 @@ export function captureMistakes(
       readingSetId: readingSet.id,
       questionId: question.id,
       exam: readingSet.exam,
-      chosenIndex: chosen,
+      chosenIndex: isAnswered ? chosen : question.answerIndex,
       correctIndex: question.answerIndex,
       capturedAt: nowMs,
       intervalDays: SRS_INTERVALS_DAYS[0],

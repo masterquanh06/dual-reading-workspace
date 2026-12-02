@@ -1,4 +1,6 @@
 import type { ReadingSet } from '../types/reading';
+import { JLPT_EXTRA_READING_SETS } from './jlptReadingSets';
+import { TOEIC_EXTRA_READING_SETS } from './toeicReadingSets';
 
 export const JLPT_N2_MOCK_SET: ReadingSet = {
   id: 'jlpt-n2-remote-work-relocation',
@@ -164,3 +166,10 @@ export const TOEIC_MOCK_SET: ReadingSet = {
     },
   ],
 };
+
+export const DEFAULT_READING_SETS: ReadingSet[] = [
+  JLPT_N2_MOCK_SET,
+  ...JLPT_EXTRA_READING_SETS,
+  TOEIC_MOCK_SET,
+  ...TOEIC_EXTRA_READING_SETS,
+];

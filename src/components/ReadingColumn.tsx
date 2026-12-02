@@ -6,6 +6,7 @@ import type {
   ReadingSet,
 } from '../types/reading';
 import type { TimerStore } from '../hooks/useWorkspaceState';
+import { inferReadingSection } from '../utils/importValidator';
 import { ColumnHeader } from './ColumnHeader';
 import { PassagePane } from './PassagePane';
 import { QuestionPane } from './QuestionPane';
@@ -17,6 +18,7 @@ interface ReadingColumnProps {
   session: PaneSessionState;
   isActive: boolean;
   isTimerRunning: boolean;
+  examMode: boolean;
   timerStore: TimerStore;
   furiganaMode: FuriganaMode;
   onFuriganaModeChange?: (mode: FuriganaMode) => void;
@@ -33,6 +35,12 @@ interface ReadingColumnProps {
   onRemoveHighlights: (pane: PaneKey, ids: string[]) => void;
   onClearHighlights: (pane: PaneKey, passageId: string) => void;
   onSelectAnswer: (pane: PaneKey, questionId: string, optionIndex: number) => void;
+  onToggleEliminateOption: (
+    pane: PaneKey,
+    questionId: string,
+    optionIndex: number,
+  ) => void;
+  onToggleUncertainQuestion: (pane: PaneKey, questionId: string) => void;
   onSubmit: (pane: PaneKey) => void;
   onReset: (pane: PaneKey) => void;
 }
@@ -44,6 +52,7 @@ export const ReadingColumn = memo(function ReadingColumn({
   session,
   isActive,
   isTimerRunning,
+  examMode,
   timerStore,
   furiganaMode,
   onFuriganaModeChange,
@@ -55,6 +64,8 @@ export const ReadingColumn = memo(function ReadingColumn({
   onRemoveHighlights,
   onClearHighlights,
   onSelectAnswer,
+  onToggleEliminateOption,
+  onToggleUncertainQuestion,
   onSubmit,
   onReset,
 }: ReadingColumnProps) {
@@ -94,6 +105,17 @@ export const ReadingColumn = memo(function ReadingColumn({
     [onSelectAnswer, paneKey],
   );
 
+  const handleToggleEliminateOption = useCallback(
+    (questionId: string, optionIndex: number) =>
+      onToggleEliminateOption(paneKey, questionId, optionIndex),
+    [onToggleEliminateOption, paneKey],
+  );
+
+  const handleToggleUncertainQuestion = useCallback(
+    (questionId: string) => onToggleUncertainQuestion(paneKey, questionId),
+    [onToggleUncertainQuestion, paneKey],
+  );
+
   const handleSubmit = useCallback(() => onSubmit(paneKey), [onSubmit, paneKey]);
   const handleReset = useCallback(() => onReset(paneKey), [onReset, paneKey]);
 
@@ -105,6 +127,13 @@ export const ReadingColumn = memo(function ReadingColumn({
       : isActive
         ? 'bg-teal-700'
         : 'bg-transparent';
+
+  const hasPassages = readingSet.passages.length > 0;
+  const section = inferReadingSection(readingSet);
+  const isColumnExamLocked = examMode && !session.submitted;
+  const effectiveFuriganaMode: FuriganaMode = isColumnExamLocked
+    ? 'hide'
+    : furiganaMode;
 
   return (
     <div
@@ -127,38 +156,49 @@ export const ReadingColumn = memo(function ReadingColumn({
         availableSets={availableSets}
         title={readingSet.title}
         targetTimeSec={readingSet.targetTimeSec}
+        examMode={examMode}
+        isFuriganaLocked={isColumnExamLocked}
         isActive={isActive}
         isRunning={isActive && isTimerRunning}
         isSubmitted={session.submitted}
         timerStore={timerStore}
-        furiganaMode={paneKey === 'jlpt' ? furiganaMode : undefined}
+        furiganaMode={paneKey === 'jlpt' ? effectiveFuriganaMode : undefined}
         onSelectSet={handleSelectSet}
         onFuriganaModeChange={paneKey === 'jlpt' ? onFuriganaModeChange : undefined}
         onToggleTimer={onToggleTimer}
       />
 
-      <PassagePane
-        paneId={paneKey}
-        exam={readingSet.exam}
-        passages={readingSet.passages}
-        activePassageId={session.activePassageId}
-        highlights={session.highlights}
-        furiganaMode={furiganaMode}
-        onSelectPassage={handleSelectPassage}
-        onAddHighlight={handleAddHighlight}
-        onRemoveHighlights={handleRemoveHighlights}
-        onClearHighlights={handleClearHighlights}
-      />
+      {hasPassages && (
+        <PassagePane
+          paneId={paneKey}
+          readingSetId={readingSet.id}
+          exam={readingSet.exam}
+          passages={readingSet.passages}
+          activePassageId={session.activePassageId}
+          highlights={session.highlights}
+          furiganaMode={effectiveFuriganaMode}
+          onSelectPassage={handleSelectPassage}
+          onAddHighlight={handleAddHighlight}
+          onRemoveHighlights={handleRemoveHighlights}
+          onClearHighlights={handleClearHighlights}
+        />
+      )}
 
       <QuestionPane
         paneId={paneKey}
         exam={readingSet.exam}
+        section={section}
         questions={readingSet.questions}
         answers={session.answers}
+        eliminatedOptions={session.eliminatedOptions}
+        uncertainQuestionIds={session.uncertainQuestionIds}
         submitted={session.submitted}
         submittedElapsedSec={session.elapsedSec}
-        furiganaMode={furiganaMode}
+        furiganaMode={effectiveFuriganaMode}
+        fullHeight={!hasPassages}
         onSelectAnswer={handleSelectAnswer}
+        onToggleEliminateOption={handleToggleEliminateOption}
+        onToggleUncertainQuestion={handleToggleUncertainQuestion}
         onSubmit={handleSubmit}
         onReset={handleReset}
       />

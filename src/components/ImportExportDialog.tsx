@@ -6,6 +6,7 @@ import { Button } from '@astryxdesign/core/Button';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import type {
+  AutoNoteEntry,
   ConflictStrategy,
   MistakeBankEntry,
   ReadingSet,
@@ -26,6 +27,7 @@ interface ImportExportDialogProps {
     sets: ReadingSet[],
     strategy: ConflictStrategy,
     mistakes?: MistakeBankEntry[],
+    notes?: AutoNoteEntry[],
   ) => ImportCommitResult;
   buildBackupPayload: () => WorkspaceBackupPayload;
 }
@@ -95,7 +97,12 @@ export function ImportExportDialog({
       return;
     }
 
-    const commit = onImport(validation.sets, strategy, validation.mistakes);
+    const commit = onImport(
+      validation.sets,
+      strategy,
+      validation.mistakes,
+      validation.notes,
+    );
     if (!commit.ok) {
       setQuotaError(commit.errorMessage);
       return;
@@ -105,8 +112,11 @@ export function ImportExportDialog({
     const mistakeSummary = commit.mistakesResult
       ? ` · Sổ lỗi sai: +${commit.mistakesResult.addedCount} mới, ${commit.mistakesResult.updatedCount} ghi đè, ${commit.mistakesResult.skippedCount} bỏ qua`
       : '';
+    const notesSummary = commit.notesResult
+      ? ` · Auto-Note: +${commit.notesResult.addedCount} mới, ${commit.notesResult.updatedCount} ghi đè, ${commit.notesResult.skippedCount} bỏ qua`
+      : '';
     setSuccessMessage(
-      `Bộ đề: +${addedCount} mới, ${updatedCount} ghi đè, ${skippedCount} bỏ qua${mistakeSummary}.`,
+      `Bộ đề: +${addedCount} mới, ${updatedCount} ghi đè, ${skippedCount} bỏ qua${mistakeSummary}${notesSummary}.`,
     );
   }, [rawJson, strategy, onImport, resetFeedback]);
 
@@ -153,10 +163,11 @@ export function ImportExportDialog({
       purpose="info"
     >
       <div className="flex max-h-[85dvh] flex-col overflow-hidden bg-white text-stone-900">
-        <div className="px-4 pt-3.5 sm:px-5 sm:pt-4">
+        <div className="shrink-0 border-b border-stone-200 bg-white px-4 pt-3.5 pb-3 sm:px-5 sm:pt-4 sm:pb-3">
           <DialogHeader
             title="Quản lý bộ đề (JSON)"
             subtitle="Import thêm đề JLPT/TOEIC bằng file hoặc dán JSON, hoặc xuất bản sao lưu cục bộ."
+            hasDivider={false}
             onOpenChange={onOpenChange}
           />
         </div>
@@ -201,7 +212,7 @@ export function ImportExportDialog({
                 htmlFor="import-json-textarea"
                 className="text-xs font-semibold text-stone-700"
               >
-                Nội dung JSON (`ReadingSet[]` hoặc `{`{ sets, mistakes? }`}`)
+                Nội dung JSON (`ReadingSet[]` hoặc `{`{ sets, mistakes?, notes? }`}`)
               </label>
               <SegmentedControl
                 size="sm"

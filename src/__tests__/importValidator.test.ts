@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MistakeBankEntry, ReadingSet } from '../types/reading';
 import {
   SAMPLE_IMPORT_JSON,
+  inferReadingSection,
   mergeMistakeEntries,
   mergeReadingSets,
   validateReadingImport,
@@ -83,7 +84,7 @@ describe('validateReadingImport', () => {
       sets: [
         {
           id: '',
-          exam: 'JLPT_N1',
+          exam: 'JLPT_N0',
           title: '',
           targetTimeSec: 0,
           passages: [],
@@ -153,6 +154,138 @@ describe('validateReadingImport', () => {
     expect(badBackup.ok).toBe(false);
     if (!badBackup.ok) {
       expect(badBackup.errors.some((e) => e.includes('mistakes[0].nextReviewAt'))).toBe(true);
+    }
+  });
+
+  it('infers default sections and permits passages: [] strictly for bunpou and part5', () => {
+    expect(inferReadingSection({ exam: 'JLPT_N3' })).toBe('dokkai');
+    expect(inferReadingSection({ exam: 'JLPT_N2' })).toBe('dokkai');
+    expect(inferReadingSection({ exam: 'TOEIC' })).toBe('part7');
+    expect(inferReadingSection({ exam: 'JLPT_N2', section: 'bunpou' })).toBe('bunpou');
+    expect(inferReadingSection({ exam: 'TOEIC', section: 'part5' })).toBe('part5');
+    expect(inferReadingSection({ exam: 'TOEIC', section: 'part6' })).toBe('part6');
+
+    const bunpouSet: ReadingSet = {
+      ...BASE_SET,
+      id: 'jlpt-bunpou-ok',
+      exam: 'JLPT_N3',
+      section: 'bunpou',
+      passages: [],
+    };
+    const part5Set: ReadingSet = {
+      ...NEW_SET_B,
+      id: 'toeic-part5-ok',
+      exam: 'TOEIC',
+      section: 'part5',
+      passages: [],
+    };
+
+    const okRes = validateReadingImport(JSON.stringify([bunpouSet, part5Set]));
+    expect(okRes.ok).toBe(true);
+    if (okRes.ok) {
+      expect(okRes.sets[0].section).toBe('bunpou');
+      expect(okRes.sets[0].passages).toEqual([]);
+      expect(okRes.sets[1].section).toBe('part5');
+      expect(okRes.sets[1].passages).toEqual([]);
+    }
+
+    // Empty passages must STILL fail for dokkai, part6, part7, and legacy sets omitting section
+    for (const invalidEmpty of [
+      { ...BASE_SET, id: 'empty-legacy', passages: [] },
+      { ...BASE_SET, id: 'empty-dokkai', section: 'dokkai', passages: [] },
+      { ...NEW_SET_B, id: 'empty-part6', section: 'part6', passages: [] },
+      { ...NEW_SET_B, id: 'empty-part7', section: 'part7', passages: [] },
+    ]) {
+      const res = validateReadingImport(JSON.stringify([invalidEmpty]));
+      expect(res.ok, `${invalidEmpty.id} should fail empty passages`).toBe(false);
+      if (!res.ok) {
+        expect(res.errors.some((e) => e.includes('sets[0].passages'))).toBe(true);
+      }
+    }
+
+    // Mismatched exam vs section must fail
+    const mismatchRes = validateReadingImport(
+      JSON.stringify([
+        { ...NEW_SET_B, id: 'mismatch-1', exam: 'TOEIC', section: 'bunpou', passages: [] },
+        { ...BASE_SET, id: 'mismatch-2', exam: 'JLPT_N2', section: 'part5', passages: [] },
+      ]),
+    );
+    expect(mismatchRes.ok).toBe(false);
+    if (!mismatchRes.ok) {
+      expect(mismatchRes.errors.some((e) => e.includes('sets[0].section'))).toBe(true);
+      expect(mismatchRes.errors.some((e) => e.includes('sets[1].section'))).toBe(true);
+    }
+  });
+
+  it('supports JLPT_N1 across inferReadingSection, dokkai/bunpou sets, mistakes, and notes while rejecting TOEIC sections', () => {
+    expect(inferReadingSection({ exam: 'JLPT_N1' })).toBe('dokkai');
+    expect(inferReadingSection({ exam: 'JLPT_N1', section: 'bunpou' })).toBe('bunpou');
+
+    const n1Dokkai: ReadingSet = {
+      ...BASE_SET,
+      id: 'jlpt-n1-dokkai-ok',
+      exam: 'JLPT_N1',
+      title: 'N1 評論[ひょうろん]',
+    };
+    const n1Bunpou: ReadingSet = {
+      ...BASE_SET,
+      id: 'jlpt-n1-bunpou-ok',
+      exam: 'JLPT_N1',
+      section: 'bunpou',
+      passages: [],
+    };
+    const n1Mistake: MistakeBankEntry = {
+      id: 'jlpt-n1-dokkai-ok::q1',
+      readingSetId: 'jlpt-n1-dokkai-ok',
+      questionId: 'q1',
+      exam: 'JLPT_N1',
+      chosenIndex: 1,
+      correctIndex: 0,
+      capturedAt: 1_700_000_000_000,
+      intervalDays: 1,
+      repetitions: 0,
+      nextReviewAt: 1_700_000_000_000,
+    };
+
+    const okRes = validateReadingImport(
+      JSON.stringify({
+        version: 1,
+        sets: [n1Dokkai, n1Bunpou],
+        mistakes: [n1Mistake],
+        notes: [
+          {
+            id: 'jlpt-n1-bunpou-ok::q1::〜を禁[きん]じ得[え]ない',
+            exam: 'JLPT_N1',
+            section: 'bunpou',
+            readingSetId: 'jlpt-n1-bunpou-ok',
+            readingSetTitle: 'N1 文法',
+            questionId: 'q1',
+            term: '〜を禁[きん]じ得[え]ない',
+            meaning: 'Không thể kìm nén cảm xúc.',
+            category: 'grammar',
+            missCount: 1,
+            lastMissedAt: 1_700_000_000_000,
+          },
+        ],
+      }),
+    );
+
+    expect(okRes.ok).toBe(true);
+    if (okRes.ok) {
+      expect(okRes.sets[0].exam).toBe('JLPT_N1');
+      expect(okRes.sets[1].passages).toEqual([]);
+      expect(okRes.mistakes?.[0].exam).toBe('JLPT_N1');
+      expect(okRes.notes?.[0].exam).toBe('JLPT_N1');
+    }
+
+    const badSectionRes = validateReadingImport(
+      JSON.stringify([
+        { ...n1Bunpou, id: 'n1-bad-sec', section: 'part5', passages: [] },
+      ]),
+    );
+    expect(badSectionRes.ok).toBe(false);
+    if (!badSectionRes.ok) {
+      expect(badSectionRes.errors.some((e) => e.includes('sets[0].section'))).toBe(true);
     }
   });
 });

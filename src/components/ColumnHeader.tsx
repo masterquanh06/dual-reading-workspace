@@ -12,6 +12,7 @@ interface ColumnTimerProps {
   paneKey: PaneKey;
   timerStore: TimerStore;
   targetTimeSec: number;
+  examMode: boolean;
   isActive: boolean;
   isRunning: boolean;
   isSubmitted: boolean;
@@ -23,13 +24,17 @@ const ColumnTimer = memo(function ColumnTimer({
   paneKey,
   timerStore,
   targetTimeSec,
+  examMode,
   isActive,
   isRunning,
   isSubmitted,
   onToggleTimer,
 }: ColumnTimerProps) {
   const elapsedSec = useElapsedSeconds(timerStore, paneKey);
-  const isOverTarget = elapsedSec > targetTimeSec;
+  const isCountdown = examMode && !isSubmitted;
+  const remainingSec = Math.max(0, targetTimeSec - elapsedSec);
+  const isLowTime = isCountdown && remainingSec <= 60;
+  const isOverTarget = !isCountdown && elapsedSec > targetTimeSec;
 
   const handlePointerDown = useCallback((e: React.PointerEvent) => {
     // Prevent parent column onPointerDown from flipping pause state before click fires
@@ -40,37 +45,67 @@ const ColumnTimer = memo(function ColumnTimer({
     onToggleTimer(paneKey);
   }, [onToggleTimer, paneKey]);
 
+  const containerTone = isLowTime
+    ? 'border-rose-300 bg-rose-50 text-rose-800'
+    : isCountdown && isRunning
+      ? 'border-amber-300 bg-amber-50/70 text-stone-900'
+      : isRunning
+        ? 'border-stone-300 bg-stone-50 text-stone-900'
+        : 'border-stone-200 bg-white text-stone-500';
+
+  const dotTone = isSubmitted
+    ? 'bg-stone-400'
+    : isLowTime
+      ? 'bg-rose-600'
+      : isRunning
+        ? 'bg-emerald-600'
+        : isActive
+          ? 'bg-amber-500'
+          : 'bg-stone-300';
+
   return (
     <div
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs ${
-        isRunning
-          ? 'border-stone-300 bg-stone-50 text-stone-900'
-          : 'border-stone-200 bg-white text-stone-500'
-      }`}
+      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs ${containerTone}`}
       data-testid={`timer-${paneKey}`}
       data-running={isRunning ? 'true' : 'false'}
+      data-mode={isCountdown ? 'countdown' : 'elapsed'}
+      data-warning={isLowTime ? 'true' : 'false'}
     >
       <span
         aria-hidden="true"
-        className={`h-2 w-2 rounded-full shrink-0 ${
-          isSubmitted
-            ? 'bg-stone-400'
-            : isRunning
-              ? 'bg-emerald-600'
-              : isActive
-                ? 'bg-amber-500'
-                : 'bg-stone-300'
-        }`}
+        className={`h-2 w-2 rounded-full shrink-0 ${dotTone}`}
       />
-      <span
-        className={`font-mono-timer font-medium ${isOverTarget ? 'text-amber-700' : ''}`}
-        aria-label={`Thời gian đã làm ${formatSeconds(elapsedSec)} trên mục tiêu ${formatSeconds(targetTimeSec)}`}
-      >
-        {formatSeconds(elapsedSec)}
-      </span>
-      <span className="font-mono-timer text-stone-400">
-        / {formatSeconds(targetTimeSec)}
-      </span>
+      {isCountdown ? (
+        <>
+          <span
+            className={`font-mono-timer ${
+              isLowTime ? 'font-semibold text-rose-700' : 'font-medium'
+            }`}
+            aria-label={`Đếm ngược còn lại ${formatSeconds(remainingSec)} trên tổng ${formatSeconds(targetTimeSec)}`}
+          >
+            {formatSeconds(remainingSec)}
+          </span>
+          <span
+            className={`text-[11px] ${
+              isLowTime ? 'text-rose-600' : 'text-stone-400'
+            }`}
+          >
+            còn lại
+          </span>
+        </>
+      ) : (
+        <>
+          <span
+            className={`font-mono-timer font-medium ${isOverTarget ? 'text-amber-700' : ''}`}
+            aria-label={`Thời gian đã làm ${formatSeconds(elapsedSec)} trên mục tiêu ${formatSeconds(targetTimeSec)}`}
+          >
+            {formatSeconds(elapsedSec)}
+          </span>
+          <span className="font-mono-timer text-stone-400">
+            / {formatSeconds(targetTimeSec)}
+          </span>
+        </>
+      )}
       {!isSubmitted && (
         <span onPointerDown={handlePointerDown} className="inline-flex">
           <IconButton
@@ -93,6 +128,8 @@ interface ColumnHeaderProps {
   availableSets: ReadingSet[];
   title: string;
   targetTimeSec: number;
+  examMode: boolean;
+  isFuriganaLocked?: boolean;
   isActive: boolean;
   isRunning: boolean;
   isSubmitted: boolean;
@@ -106,6 +143,7 @@ interface ColumnHeaderProps {
 const EXAM_BADGE_META: Record<ExamType, { label: string; variant: 'purple' | 'teal' }> = {
   JLPT_N3: { label: 'JLPT N3', variant: 'purple' },
   JLPT_N2: { label: 'JLPT N2', variant: 'purple' },
+  JLPT_N1: { label: 'JLPT N1', variant: 'purple' },
   TOEIC: { label: 'TOEIC 850–900+', variant: 'teal' },
 };
 
@@ -116,6 +154,8 @@ export const ColumnHeader = memo(function ColumnHeader({
   availableSets,
   title,
   targetTimeSec,
+  examMode,
+  isFuriganaLocked = false,
   isActive,
   isRunning,
   isSubmitted,
@@ -131,6 +171,7 @@ export const ColumnHeader = memo(function ColumnHeader({
 
   const handleModeChange = useCallback(
     (value: string) => {
+      if (isFuriganaLocked) return;
       if (
         onFuriganaModeChange &&
         (value === 'show' || value === 'peek' || value === 'hide')
@@ -138,7 +179,7 @@ export const ColumnHeader = memo(function ColumnHeader({
         onFuriganaModeChange(value);
       }
     },
-    [onFuriganaModeChange],
+    [isFuriganaLocked, onFuriganaModeChange],
   );
 
   const handleSetChange = useCallback(
@@ -150,7 +191,9 @@ export const ColumnHeader = memo(function ColumnHeader({
 
   const activeSet = availableSets.find((s) => s.id === selectedSetId);
   const metaSummary = activeSet
-    ? `${activeSet.passages.length} đoạn · ${activeSet.questions.length} câu`
+    ? activeSet.passages.length > 0
+      ? `${activeSet.passages.length} đoạn · ${activeSet.questions.length} câu`
+      : `${activeSet.questions.length} câu`
     : '';
 
   return (
@@ -173,7 +216,7 @@ export const ColumnHeader = memo(function ColumnHeader({
             const label = stripFurigana(set.title);
             const prefix =
               isJlpt && availableSets.length > 1
-                ? `[${set.exam === 'JLPT_N3' ? 'N3' : 'N2'}] `
+                ? `[${set.exam.replace('JLPT_', '')}] `
                 : '';
             return (
               <option key={set.id} value={set.id}>
@@ -187,12 +230,22 @@ export const ColumnHeader = memo(function ColumnHeader({
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         {isJlpt && furiganaMode && onFuriganaModeChange ? (
-          <div className="inline-flex items-center gap-1.5">
+          <div
+            className="inline-flex items-center gap-1.5"
+            data-testid={`furigana-control-${paneKey}`}
+            data-locked={isFuriganaLocked ? 'true' : 'false'}
+          >
             <span className="text-xs font-medium text-stone-500">Furigana</span>
             <SegmentedControl
               size="sm"
               label="Chế độ Furigana"
-              value={furiganaMode}
+              value={isFuriganaLocked ? 'hide' : furiganaMode}
+              isDisabled={isFuriganaLocked}
+              disabledMessage={
+                isFuriganaLocked
+                  ? 'Furigana bị khóa Ẩn trong Chế độ Phòng thi'
+                  : undefined
+              }
               onChange={handleModeChange}
             >
               <SegmentedControlItem value="show" label="Hiện" />
@@ -208,6 +261,7 @@ export const ColumnHeader = memo(function ColumnHeader({
           paneKey={paneKey}
           timerStore={timerStore}
           targetTimeSec={targetTimeSec}
+          examMode={examMode}
           isActive={isActive}
           isRunning={isRunning}
           isSubmitted={isSubmitted}

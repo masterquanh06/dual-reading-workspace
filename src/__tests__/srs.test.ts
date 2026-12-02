@@ -86,6 +86,32 @@ describe('captureMistakes', () => {
     expect(result[0].nextReviewAt).toBe(T0);
     expect(prior.repetitions).toBe(3);
   });
+
+  it('captures correctly answered or unanswered questions flagged in uncertainIds without duplicating wrong answers', () => {
+    // q1 wrong + uncertain, q2 correct (2===2) + uncertain, q3 unanswered + uncertain
+    const result = captureMistakes(
+      SAMPLE_SET,
+      { q1: 0, q2: 2 },
+      [],
+      T0,
+      new Set(['q1', 'q2', 'q3']),
+    );
+
+    expect(result).toHaveLength(3);
+    expect(result.map((e) => e.questionId)).toEqual(['q1', 'q2', 'q3']);
+    // Correct-but-uncertain q2 keeps chosenIndex === correctIndex and is immediately due
+    expect(result[1]).toMatchObject({
+      id: 'jlpt-test-set::q2',
+      chosenIndex: 2,
+      correctIndex: 2,
+      intervalDays: 1,
+      repetitions: 0,
+      nextReviewAt: T0,
+    });
+    // Unanswered-but-uncertain q3 stores a schema-valid non-negative integer chosenIndex
+    expect(Number.isInteger(result[2].chosenIndex)).toBe(true);
+    expect(result[2].chosenIndex).toBeGreaterThanOrEqual(0);
+  });
 });
 
 describe('applyReviewResult', () => {
@@ -198,11 +224,27 @@ describe('getDueMistakes', () => {
     ]);
   });
 
-  it('filters due entries by JLPT (N3 + N2) and TOEIC', () => {
-    const dueJlpt = getDueMistakes(entries, T0, 'JLPT');
-    expect(dueJlpt.map((e) => e.id)).toEqual(['jlpt-n3::q1', 'jlpt-n2::q2']);
+  it('filters due entries by JLPT (N3 + N2 + N1) and TOEIC', () => {
+    const n1Entry: MistakeBankEntry = {
+      id: 'jlpt-n1::q1',
+      readingSetId: 'n1-1',
+      questionId: 'q1',
+      exam: 'JLPT_N1',
+      chosenIndex: 0,
+      correctIndex: 2,
+      capturedAt: T0 - DAY_MS,
+      intervalDays: 1,
+      repetitions: 0,
+      nextReviewAt: T0 - DAY_MS,
+    };
+    const dueJlpt = getDueMistakes([...entries, n1Entry], T0, 'JLPT');
+    expect(dueJlpt.map((e) => e.id)).toEqual([
+      'jlpt-n3::q1',
+      'jlpt-n1::q1',
+      'jlpt-n2::q2',
+    ]);
 
-    const dueToeic = getDueMistakes(entries, T0, 'TOEIC');
+    const dueToeic = getDueMistakes([...entries, n1Entry], T0, 'TOEIC');
     expect(dueToeic.map((e) => e.id)).toEqual(['toeic::q1']);
   });
 });

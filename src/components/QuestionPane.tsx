@@ -1,19 +1,35 @@
 import { memo, useMemo } from 'react';
-import { CheckCircle2, Info, RotateCcw, Send, XCircle } from 'lucide-react';
+import { CheckCircle2, Flag, Info, RotateCcw, Send, X, XCircle } from 'lucide-react';
 import { Button } from '@astryxdesign/core/Button';
-import type { ExamType, FuriganaMode, QuestionItem } from '../types/reading';
-import { calculateScore, formatSeconds } from '../utils/readingHelpers';
+import type {
+  ExamType,
+  FuriganaMode,
+  QuestionItem,
+  StudySection,
+} from '../types/reading';
+import {
+  PACE_WARNING_THRESHOLD_SEC,
+  calculatePaceSec,
+  calculateScore,
+  formatSeconds,
+} from '../utils/readingHelpers';
 import { FuriganaText } from './FuriganaText';
 
 interface QuestionPaneProps {
   paneId: string;
   exam: ExamType;
+  section: StudySection;
   questions: QuestionItem[];
   answers: Record<string, number>;
+  eliminatedOptions?: Record<string, number[]>;
+  uncertainQuestionIds?: string[];
   submitted: boolean;
   submittedElapsedSec: number;
   furiganaMode: FuriganaMode;
+  fullHeight?: boolean;
   onSelectAnswer: (questionId: string, optionIndex: number) => void;
+  onToggleEliminateOption: (questionId: string, optionIndex: number) => void;
+  onToggleUncertainQuestion: (questionId: string) => void;
   onSubmit: () => void;
   onReset: () => void;
 }
@@ -23,12 +39,18 @@ const TOEIC_LETTERS = ['A', 'B', 'C', 'D', 'E'];
 export const QuestionPane = memo(function QuestionPane({
   paneId,
   exam,
+  section,
   questions,
   answers,
+  eliminatedOptions,
+  uncertainQuestionIds,
   submitted,
   submittedElapsedSec,
   furiganaMode,
+  fullHeight = false,
   onSelectAnswer,
+  onToggleEliminateOption,
+  onToggleUncertainQuestion,
   onSubmit,
   onReset,
 }: QuestionPaneProps) {
@@ -37,6 +59,16 @@ export const QuestionPane = memo(function QuestionPane({
     () => calculateScore(questions, answers),
     [questions, answers],
   );
+  const uncertainSet = useMemo(
+    () => new Set(uncertainQuestionIds ?? []),
+    [uncertainQuestionIds],
+  );
+  const paceSec = useMemo(
+    () => calculatePaceSec(submittedElapsedSec, questions.length),
+    [submittedElapsedSec, questions.length],
+  );
+  const paceThresholdSec = PACE_WARNING_THRESHOLD_SEC[section];
+  const isOverPace = submitted && paceSec > paceThresholdSec;
 
   const accentSelectedClass = isJlpt
     ? 'border-indigo-600 bg-indigo-50/70 text-stone-900'
@@ -49,7 +81,7 @@ export const QuestionPane = memo(function QuestionPane({
   return (
     <section
       aria-label={`Câu hỏi ${paneId.toUpperCase()}`}
-      className="flex basis-[45%] min-h-0 flex-col bg-[#F7F5F0]"
+      className={`flex ${fullHeight ? 'flex-1' : 'basis-[45%]'} min-h-0 flex-col bg-[#F7F5F0]`}
     >
       <div
         className="reading-scroll flex-1 min-h-0 space-y-3 overflow-y-auto px-4 py-3.5"
@@ -58,6 +90,8 @@ export const QuestionPane = memo(function QuestionPane({
         {questions.map((question, qIndex) => {
           const chosen = answers[question.id];
           const isCorrect = submitted && chosen === question.answerIndex;
+          const isUncertain = uncertainSet.has(question.id);
+          const eliminatedList = eliminatedOptions?.[question.id] ?? [];
 
           return (
             <div
@@ -77,7 +111,7 @@ export const QuestionPane = memo(function QuestionPane({
                   Q{qIndex + 1}
                 </span>
                 <p
-                  className={`text-sm font-medium text-stone-900 ${
+                  className={`min-w-0 flex-1 text-sm font-medium text-stone-900 ${
                     isJlpt ? 'font-jp jp-question-prose' : 'leading-snug'
                   }`}
                 >
@@ -87,6 +121,38 @@ export const QuestionPane = memo(function QuestionPane({
                     question.prompt
                   )}
                 </p>
+
+                {!submitted ? (
+                  <button
+                    type="button"
+                    aria-pressed={isUncertain}
+                    onClick={() => onToggleUncertainQuestion(question.id)}
+                    data-testid={`flag-uncertain-${question.id}`}
+                    title="Gắn cờ Phân vân (đưa vào Sổ lỗi sai & Auto-Note kể cả khi khoanh đúng)"
+                    className={`inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-600 ${
+                      isUncertain
+                        ? 'border-amber-300 bg-amber-50 text-amber-800'
+                        : 'border-stone-200 bg-white text-stone-500 hover:border-stone-300 hover:bg-stone-50 hover:text-stone-700'
+                    }`}
+                  >
+                    <Flag
+                      size={11}
+                      fill={isUncertain ? 'currentColor' : 'none'}
+                      aria-hidden="true"
+                    />
+                    <span>Phân vân</span>
+                  </button>
+                ) : (
+                  isUncertain && (
+                    <span
+                      data-testid={`flag-uncertain-badge-${question.id}`}
+                      className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 text-[11px] font-medium text-amber-800"
+                    >
+                      <Flag size={11} fill="currentColor" aria-hidden="true" />
+                      Phân vân
+                    </span>
+                  )
+                )}
               </div>
 
               <div
@@ -97,6 +163,8 @@ export const QuestionPane = memo(function QuestionPane({
                 {question.options.map((option, optIdx) => {
                   const isSelected = chosen === optIdx;
                   const isAnswer = question.answerIndex === optIdx;
+                  const isEliminated =
+                    !submitted && eliminatedList.includes(optIdx);
                   const optionMarker = isJlpt
                     ? String(optIdx + 1)
                     : (TOEIC_LETTERS[optIdx] ?? String(optIdx + 1));
@@ -105,7 +173,11 @@ export const QuestionPane = memo(function QuestionPane({
                     'border-stone-200 bg-white text-stone-800 hover:border-stone-300 hover:bg-stone-50';
                   let markerClass = 'bg-stone-100 text-stone-600';
 
-                  if (!submitted && isSelected) {
+                  if (isEliminated) {
+                    optionStateClass =
+                      'border-stone-200/80 bg-stone-50/70 text-stone-400';
+                    markerClass = 'bg-stone-100 text-stone-400';
+                  } else if (!submitted && isSelected) {
                     optionStateClass = accentSelectedClass;
                     markerClass = accentBadgeClass;
                   } else if (submitted && isAnswer) {
@@ -119,48 +191,95 @@ export const QuestionPane = memo(function QuestionPane({
                   }
 
                   return (
-                    <button
+                    <div
                       key={optIdx}
-                      type="button"
-                      role="radio"
-                      aria-checked={isSelected}
-                      disabled={submitted}
-                      onClick={() => onSelectAnswer(question.id, optIdx)}
-                      className={`flex min-h-[44px] w-full items-start gap-2.5 rounded-md border px-3 py-2 text-left text-[13.5px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
-                        submitted ? 'cursor-default' : 'cursor-pointer'
-                      } ${optionStateClass}`}
+                      onContextMenu={(e) => {
+                        if (submitted) return;
+                        e.preventDefault();
+                        onToggleEliminateOption(question.id, optIdx);
+                      }}
+                      className={`flex items-stretch rounded-md border transition-colors ${optionStateClass}`}
                     >
-                      <span
-                        className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${markerClass}`}
-                      >
-                        {optionMarker}
-                      </span>
-                      <span
-                        className={`flex-1 ${
-                          isJlpt ? 'font-jp jp-question-prose' : 'leading-relaxed'
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={isSelected}
+                        aria-disabled={isEliminated || undefined}
+                        disabled={submitted}
+                        data-testid={`option-${question.id}-${optIdx}`}
+                        data-eliminated={isEliminated ? 'true' : 'false'}
+                        onClick={() => {
+                          if (submitted || isEliminated) return;
+                          onSelectAnswer(question.id, optIdx);
+                        }}
+                        className={`flex min-h-[44px] min-w-0 flex-1 items-start gap-2.5 rounded-md px-3 py-2 text-left text-[13.5px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${
+                          submitted || isEliminated
+                            ? 'cursor-default'
+                            : 'cursor-pointer'
                         }`}
                       >
-                        {isJlpt ? (
-                          <FuriganaText text={option} mode={furiganaMode} />
-                        ) : (
-                          option
+                        <span
+                          className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${markerClass}`}
+                        >
+                          {optionMarker}
+                        </span>
+                        <span
+                          className={`min-w-0 flex-1 ${
+                            isEliminated ? 'line-through opacity-55' : ''
+                          } ${
+                            isJlpt ? 'font-jp jp-question-prose' : 'leading-relaxed'
+                          }`}
+                        >
+                          {isJlpt ? (
+                            <FuriganaText text={option} mode={furiganaMode} />
+                          ) : (
+                            option
+                          )}
+                        </span>
+                        {submitted && isAnswer && (
+                          <CheckCircle2
+                            size={16}
+                            className="mt-0.5 shrink-0 text-emerald-700"
+                            aria-label="Đáp án đúng"
+                          />
                         )}
-                      </span>
-                      {submitted && isAnswer && (
-                        <CheckCircle2
-                          size={16}
-                          className="mt-0.5 shrink-0 text-emerald-700"
-                          aria-label="Đáp án đúng"
-                        />
+                        {submitted && isSelected && !isAnswer && (
+                          <XCircle
+                            size={16}
+                            className="mt-0.5 shrink-0 text-rose-700"
+                            aria-label="Đáp án sai"
+                          />
+                        )}
+                      </button>
+
+                      {!submitted && (
+                        <button
+                          type="button"
+                          aria-label={
+                            isEliminated
+                              ? `Bỏ gạch loại trừ phương án ${optionMarker}`
+                              : `Gạch loại trừ phương án ${optionMarker}`
+                          }
+                          aria-pressed={isEliminated}
+                          title={
+                            isEliminated
+                              ? 'Bỏ gạch loại trừ (hoặc chuột phải)'
+                              : 'Gạch loại trừ đáp án (hoặc chuột phải)'
+                          }
+                          data-testid={`eliminate-${question.id}-${optIdx}`}
+                          onClick={() =>
+                            onToggleEliminateOption(question.id, optIdx)
+                          }
+                          className={`mr-1.5 inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center self-center rounded transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-600 ${
+                            isEliminated
+                              ? 'bg-stone-200/80 text-stone-700 hover:bg-stone-300/80'
+                              : 'text-stone-400 hover:bg-stone-100 hover:text-stone-700'
+                          }`}
+                        >
+                          <X size={14} aria-hidden="true" />
+                        </button>
                       )}
-                      {submitted && isSelected && !isAnswer && (
-                        <XCircle
-                          size={16}
-                          className="mt-0.5 shrink-0 text-rose-700"
-                          aria-label="Đáp án sai"
-                        />
-                      )}
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -185,12 +304,24 @@ export const QuestionPane = memo(function QuestionPane({
       <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-stone-200 bg-white px-4 py-2.5">
         {submitted ? (
           <>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
               <span className="font-semibold text-stone-900">
                 Điểm: {score.correct}/{score.total} ({score.percentage}%)
               </span>
               <span className="font-mono-timer text-stone-500">
                 Thời gian: {formatSeconds(submittedElapsedSec)}
+              </span>
+              <span
+                data-testid={`pace-stat-${paneId}`}
+                data-over-pace={isOverPace ? 'true' : 'false'}
+                title={`Ngưỡng thực chiến: ≤ ${paceThresholdSec}s/câu`}
+                className={`font-mono-timer ${
+                  isOverPace
+                    ? 'rounded bg-rose-50 px-1.5 py-0.5 font-semibold text-rose-700 ring-1 ring-rose-200/80'
+                    : 'text-stone-500'
+                }`}
+              >
+                TB: {paceSec}s/câu
               </span>
             </div>
             <Button

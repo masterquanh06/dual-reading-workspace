@@ -71,13 +71,16 @@ export function buildReadingTutorInstruction(
       : 'Trạng thái bài làm: CHƯA NỘP. Chỉ gợi ý cách đọc, từ khóa, ngữ pháp hoặc đoạn dẫn chứng liên quan; KHÔNG tiết lộ thẳng đáp án đúng trừ khi học viên yêu cầu rõ ràng.',
     '',
     `Tiêu đề bài đọc: ${cleanTitle}`,
-    '',
-    '=== NỘI DUNG BÀI ĐỌC ===',
   ];
 
-  for (const passage of readingSet.passages) {
-    lines.push(`[${stripFurigana(passage.label)}]`);
-    lines.push(stripFurigana(passage.content));
+  if (readingSet.passages.length > 0) {
+    lines.push('', '=== NỘI DUNG BÀI ĐỌC ===');
+    for (const passage of readingSet.passages) {
+      lines.push(`[${stripFurigana(passage.label)}]`);
+      lines.push(stripFurigana(passage.content));
+      lines.push('');
+    }
+  } else {
     lines.push('');
   }
 

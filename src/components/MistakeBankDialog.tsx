@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  BookMarked,
   BookOpen,
   CheckCircle2,
-  ChevronDown,
   ChevronUp,
+  Clock,
   Info,
   Trash2,
   XCircle,
@@ -173,7 +174,7 @@ export function MistakeBankDialog({
       <li
         key={entry.id}
         data-testid={`mistake-item-${entry.questionId}`}
-        className="rounded-lg border border-stone-200 bg-white p-3.5"
+        className="rounded-lg border border-stone-200 bg-white p-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.02)] transition-colors hover:border-stone-300"
       >
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
@@ -191,7 +192,14 @@ export function MistakeBankDialog({
               {set ? stripFurigana(set.title) : entry.readingSetId}
             </span>
           </div>
-          <span className="shrink-0 text-xs text-stone-500">
+          <span
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+              isDue
+                ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200/80'
+                : 'bg-stone-100 text-stone-600'
+            }`}
+          >
+            <Clock size={11} aria-hidden="true" />
             {isDue
               ? `Đến hạn · Bậc ${entry.repetitions} (${entry.intervalDays} ngày)`
               : `Ôn lại: ${formatDateVi(entry.nextReviewAt)} · Bậc ${entry.repetitions}`}
@@ -257,17 +265,18 @@ export function MistakeBankDialog({
       purpose="info"
     >
       <div className="flex max-h-[86dvh] flex-col overflow-hidden bg-[#F7F5F0] text-stone-900">
-        <div className="bg-white px-4 pt-3.5 sm:px-5 sm:pt-4">
+        <div className="shrink-0 border-b border-stone-200 bg-white px-4 pt-3.5 pb-3 sm:px-5 sm:pt-4 sm:pb-3">
           <DialogHeader
             title="Sổ lỗi sai (Mistake Bank · SRS)"
             subtitle="Chu kỳ giãn cách 1 → 3 → 7 → 14 → 30 ngày cho các câu làm sai."
+            hasDivider={false}
             onOpenChange={onOpenChange}
           />
         </div>
 
         {activeEntry ? (
-          <div className="reading-scroll flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <>
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-stone-200 bg-stone-50/90 px-4 py-2 sm:px-5">
               <Button
                 size="sm"
                 variant="ghost"
@@ -276,7 +285,7 @@ export function MistakeBankDialog({
                 onClick={exitReview}
               />
 
-              {activeContext?.set && (
+              {activeContext?.set && activeContext.set.passages.length > 0 && (
                 <Button
                   size="sm"
                   variant="secondary"
@@ -292,6 +301,8 @@ export function MistakeBankDialog({
                 />
               )}
             </div>
+
+            <div className="reading-scroll flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
 
             {!activeContext?.set || !activeContext.question ? (
               <Banner
@@ -312,7 +323,7 @@ export function MistakeBankDialog({
               />
             ) : (
               <>
-                {showPassage && (
+                {showPassage && activeContext.set.passages.length > 0 && (
                   <div
                     data-testid="mistake-passage-drawer"
                     className="rounded-lg border border-stone-200 bg-white"
@@ -335,11 +346,9 @@ export function MistakeBankDialog({
                           {stripFurigana(activeContext.set.passages[0].label)}
                         </span>
                       )}
-                      <ChevronDown
-                        size={14}
-                        className="text-stone-400"
-                        aria-hidden="true"
-                      />
+                      <span className="text-[11px] font-medium text-stone-400">
+                        Đoạn văn gốc
+                      </span>
                     </div>
                     <div className="reading-scroll max-h-56 overflow-y-auto px-4 py-3">
                       {(() => {
@@ -534,10 +543,11 @@ export function MistakeBankDialog({
                 </div>
               </>
             )}
-          </div>
+            </div>
+          </>
         ) : (
-          <div className="reading-scroll flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <>
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-stone-200 bg-stone-50/90 px-4 py-2.5 sm:px-5">
               <SegmentedControl
                 size="sm"
                 label="Lọc sổ lỗi sai theo kỳ thi"
@@ -549,32 +559,70 @@ export function MistakeBankDialog({
                 <SegmentedControlItem value="TOEIC" label="TOEIC" />
               </SegmentedControl>
 
-              <span className="text-xs font-medium text-stone-600">
-                {dueEntries.length} đến hạn · {dueEntries.length + upcomingEntries.length} tổng
-              </span>
+              <div className="flex items-center gap-1.5 text-xs">
+                <span
+                  className={`font-semibold ${
+                    dueEntries.length > 0 ? 'text-amber-700' : 'text-stone-700'
+                  }`}
+                >
+                  {dueEntries.length} đến hạn
+                </span>
+                <span className="text-stone-300">·</span>
+                <span className="text-stone-500">
+                  {dueEntries.length + upcomingEntries.length} tổng
+                </span>
+              </div>
             </div>
 
-            {dueEntries.length === 0 ? (
-              <div className="rounded-lg border border-stone-200 bg-white px-4 py-8 text-center text-sm text-stone-500">
-                Không có câu nào đến hạn ôn trong mục này.
-              </div>
-            ) : (
-              <ul className="space-y-2.5">
-                {dueEntries.map((entry) => renderEntryCard(entry, true))}
-              </ul>
-            )}
-
-            {upcomingEntries.length > 0 && (
-              <div className="space-y-2 border-t border-stone-200 pt-3">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-500">
-                  Đã lên lịch sắp tới ({upcomingEntries.length})
-                </h3>
-                <ul className="space-y-2 opacity-80">
-                  {upcomingEntries.map((entry) => renderEntryCard(entry, false))}
+            <div className="reading-scroll flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+              {dueEntries.length === 0 ? (
+                <div className="flex min-h-[210px] flex-col items-center justify-center rounded-xl border border-dashed border-stone-300/90 bg-white px-6 py-8 text-center">
+                  <div
+                    className={`mb-3 flex h-11 w-11 items-center justify-center rounded-full ${
+                      upcomingEntries.length > 0
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : 'bg-stone-100 text-stone-500'
+                    }`}
+                  >
+                    {upcomingEntries.length > 0 ? (
+                      <CheckCircle2 size={20} aria-hidden="true" />
+                    ) : (
+                      <BookMarked size={20} aria-hidden="true" />
+                    )}
+                  </div>
+                  <p className="text-sm font-semibold text-stone-800">
+                    {mistakes.length === 0
+                      ? 'Chưa có lỗi sai nào được ghi nhận'
+                      : upcomingEntries.length > 0
+                        ? 'Bạn đã hoàn thành hết lượt ôn hôm nay'
+                        : 'Không có câu nào đến hạn ôn trong mục này'}
+                  </p>
+                  <p className="mt-1.5 max-w-md text-xs leading-relaxed text-stone-500">
+                    {mistakes.length === 0
+                      ? 'Khi bạn chọn sai và bấm Nộp bài ở cột JLPT hoặc TOEIC, các câu sai sẽ tự động được lưu tại đây để ôn lại theo lịch SRS.'
+                      : upcomingEntries.length > 0
+                        ? 'Các câu đã ôn đúng được lên lịch nhắc lại ở danh sách phía dưới.'
+                        : 'Hãy chuyển bộ lọc khác hoặc hoàn thành thêm bài đọc để hệ thống ghi nhận lỗi cần ôn.'}
+                  </p>
+                </div>
+              ) : (
+                <ul className="space-y-2.5">
+                  {dueEntries.map((entry) => renderEntryCard(entry, true))}
                 </ul>
-              </div>
-            )}
-          </div>
+              )}
+
+              {upcomingEntries.length > 0 && (
+                <div className="space-y-2 border-t border-stone-200 pt-3.5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-500">
+                    Đã lên lịch sắp tới ({upcomingEntries.length})
+                  </h3>
+                  <ul className="space-y-2 opacity-85">
+                    {upcomingEntries.map((entry) => renderEntryCard(entry, false))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </>
         )}
       </div>
     </Dialog>

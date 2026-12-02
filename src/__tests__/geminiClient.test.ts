@@ -83,6 +83,31 @@ describe('buildReadingTutorInstruction', () => {
     expect(instruction).toContain('Đáp án chuẩn: 2 | Học viên chọn: 1 (Sai/Chưa chọn)');
     expect(instruction).toContain('SECRET_EXPLANATION_TOKEN');
   });
+
+  it('omits the empty reading passage header for Bunpou / Part 5 sets with passages: []', () => {
+    const part5Set: ReadingSet = {
+      id: 'toeic-p5-sample',
+      exam: 'TOEIC',
+      section: 'part5',
+      title: 'Part 5 Drill',
+      targetTimeSec: 200,
+      passages: [],
+      questions: [
+        {
+          id: 'q1',
+          prompt: 'The manager recommended that staff ________ early.',
+          options: ['arrives', 'arrive', 'arrived', 'arriving'],
+          answerIndex: 1,
+          explanation: 'Subjunctive uses bare infinitive.',
+        },
+      ],
+    };
+
+    const instruction = buildReadingTutorInstruction(part5Set, {}, false);
+    expect(instruction).toContain('Part 5 Drill');
+    expect(instruction).not.toContain('=== NỘI DUNG BÀI ĐỌC ===');
+    expect(instruction).toContain('=== CÂU HỎI ===');
+  });
 });
 
 describe('buildGeminiContents', () => {

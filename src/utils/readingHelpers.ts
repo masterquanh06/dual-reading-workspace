@@ -1,5 +1,13 @@
-import type { HighlightRange, QuestionItem } from '../types/reading';
+import type { HighlightRange, QuestionItem, StudySection } from '../types/reading';
 import { parseFurigana } from './furigana';
+
+export const PACE_WARNING_THRESHOLD_SEC: Record<StudySection, number> = {
+  part5: 20,
+  part6: 30,
+  part7: 60,
+  bunpou: 45,
+  dokkai: 120,
+};
 
 export interface ScoreResult {
   correct: number;
@@ -60,6 +68,18 @@ export function formatSeconds(sec: number): string {
   const mins = Math.floor(whole / 60);
   const rem = whole % 60;
   return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+}
+
+export function calculatePaceSec(elapsedSec: number, questionCount: number): number {
+  if (
+    !Number.isFinite(elapsedSec) ||
+    elapsedSec <= 0 ||
+    !Number.isFinite(questionCount) ||
+    questionCount <= 0
+  ) {
+    return 0;
+  }
+  return Math.round(elapsedSec / questionCount);
 }
 
 function normalizeIntervals(

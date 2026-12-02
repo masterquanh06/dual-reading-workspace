@@ -1,14 +1,23 @@
 import type {
+  AutoNoteEntry,
   ConflictStrategy,
   ExamType,
   MistakeBankEntry,
   PassageBlock,
   QuestionItem,
   ReadingSet,
+  StudyKeyPoint,
+  StudyKeyPointCategory,
+  StudySection,
 } from '../types/reading';
 
 export type ImportValidationResult =
-  | { ok: true; sets: ReadingSet[]; mistakes?: MistakeBankEntry[] }
+  | {
+      ok: true;
+      sets: ReadingSet[];
+      mistakes?: MistakeBankEntry[];
+      notes?: AutoNoteEntry[];
+    }
   | { ok: false; errors: string[] };
 
 export interface MergeSetsResult {
@@ -26,7 +35,17 @@ export interface MergeMistakesResult {
   skippedCount: number;
 }
 
-const VALID_EXAMS = new Set<ExamType>(['JLPT_N3', 'JLPT_N2', 'TOEIC']);
+const VALID_EXAMS = new Set<ExamType>(['JLPT_N3', 'JLPT_N2', 'JLPT_N1', 'TOEIC']);
+const VALID_SECTIONS = new Set<StudySection>([
+  'dokkai',
+  'bunpou',
+  'part5',
+  'part6',
+  'part7',
+]);
+const JLPT_SECTIONS = new Set<StudySection>(['dokkai', 'bunpou']);
+const TOEIC_SECTIONS = new Set<StudySection>(['part5', 'part6', 'part7']);
+const VALID_CATEGORIES = new Set<StudyKeyPointCategory>(['grammar', 'vocab', 'trap']);
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
@@ -38,6 +57,34 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 function isValidExam(value: unknown): value is ExamType {
   return typeof value === 'string' && VALID_EXAMS.has(value as ExamType);
+}
+
+function isValidSection(value: unknown): value is StudySection {
+  return typeof value === 'string' && VALID_SECTIONS.has(value as StudySection);
+}
+
+function isValidCategory(value: unknown): value is StudyKeyPointCategory {
+  return (
+    typeof value === 'string' &&
+    VALID_CATEGORIES.has(value as StudyKeyPointCategory)
+  );
+}
+
+function isSectionCompatibleWithExam(exam: ExamType, section: StudySection): boolean {
+  return exam === 'TOEIC'
+    ? TOEIC_SECTIONS.has(section)
+    : JLPT_SECTIONS.has(section);
+}
+
+/**
+ * Infers the StudySection for backward-compatible sets that omit `section`:
+ * TOEIC defaults to 'part7'; JLPT_N3 / JLPT_N2 / JLPT_N1 default to 'dokkai'.
+ */
+export function inferReadingSection(
+  set: Pick<ReadingSet, 'exam' | 'section'>,
+): StudySection {
+  if (set.section) return set.section;
+  return set.exam === 'TOEIC' ? 'part7' : 'dokkai';
 }
 
 function validateMistakeEntry(
@@ -60,7 +107,7 @@ function validateMistakeEntry(
     errors.push(`${prefix}.questionId: Thiếu hoặc rỗng.`);
   }
   if (!isValidExam(raw.exam)) {
-    errors.push(`${prefix}.exam: Phải thuộc JLPT_N3 | JLPT_N2 | TOEIC.`);
+    errors.push(`${prefix}.exam: Phải thuộc JLPT_N3 | JLPT_N2 | JLPT_N1 | TOEIC.`);
   }
   if (typeof raw.chosenIndex !== 'number' || !Number.isInteger(raw.chosenIndex) || raw.chosenIndex < 0) {
     errors.push(`${prefix}.chosenIndex: Phải là số nguyên >= 0.`);
@@ -106,6 +153,157 @@ function validateMistakeEntry(
   };
 }
 
+function validateKeyPoints(
+  rawKeyPoints: unknown,
+  prefix: string,
+  errors: string[],
+): StudyKeyPoint[] | undefined {
+  if (rawKeyPoints === undefined) return undefined;
+  if (!Array.isArray(rawKeyPoints)) {
+    errors.push(`${prefix}.keyPoints: Phải là một mảng nếu được cung cấp.`);
+    return undefined;
+  }
+
+  const validPoints: StudyKeyPoint[] = [];
+  const seenIds = new Set<string>();
+
+  rawKeyPoints.forEach((raw, idx) => {
+    const kpPrefix = `${prefix}.keyPoints[${idx}]`;
+    if (!isPlainObject(raw)) {
+      errors.push(`${kpPrefix}: Phải là một object hợp lệ.`);
+      return;
+    }
+
+    const startErrLen = errors.length;
+    const id = isNonEmptyString(raw.id) ? raw.id.trim() : '';
+    if (!id) {
+      errors.push(`${kpPrefix}.id: Thiếu hoặc rỗng.`);
+    } else if (seenIds.has(id)) {
+      errors.push(`${kpPrefix}.id: Trùng keyPoint id "${id}".`);
+    } else {
+      seenIds.add(id);
+    }
+
+    if (!isNonEmptyString(raw.term)) {
+      errors.push(`${kpPrefix}.term: Thiếu hoặc rỗng.`);
+    }
+    if (!isNonEmptyString(raw.meaning)) {
+      errors.push(`${kpPrefix}.meaning: Thiếu hoặc rỗng.`);
+    }
+    if (!isValidCategory(raw.category)) {
+      errors.push(`${kpPrefix}.category: Phải thuộc grammar | vocab | trap.`);
+    }
+    if (raw.note !== undefined && typeof raw.note !== 'string') {
+      errors.push(`${kpPrefix}.note: Phải là chuỗi ký tự nếu được cung cấp.`);
+    }
+    if (raw.questionId !== undefined && !isNonEmptyString(raw.questionId)) {
+      errors.push(`${kpPrefix}.questionId: Không được rỗng nếu được cung cấp.`);
+    }
+
+    if (errors.length === startErrLen) {
+      const trimmedNote =
+        typeof raw.note === 'string' && raw.note.trim().length > 0
+          ? raw.note.trim()
+          : undefined;
+      validPoints.push({
+        id,
+        term: (raw.term as string).trim(),
+        meaning: (raw.meaning as string).trim(),
+        category: raw.category as StudyKeyPointCategory,
+        ...(trimmedNote ? { note: trimmedNote } : {}),
+        ...(isNonEmptyString(raw.questionId)
+          ? { questionId: raw.questionId.trim() }
+          : {}),
+      });
+    }
+  });
+
+  return validPoints;
+}
+
+function validateAutoNoteEntry(
+  raw: unknown,
+  index: number,
+  errors: string[],
+): AutoNoteEntry | null {
+  const prefix = `notes[${index}]`;
+  if (!isPlainObject(raw)) {
+    errors.push(`${prefix}: Phải là một object hợp lệ.`);
+    return null;
+  }
+
+  const startErrLen = errors.length;
+  if (!isNonEmptyString(raw.id)) errors.push(`${prefix}.id: Thiếu hoặc rỗng.`);
+  const examValid = isValidExam(raw.exam);
+  if (!examValid) {
+    errors.push(`${prefix}.exam: Phải thuộc JLPT_N3 | JLPT_N2 | JLPT_N1 | TOEIC.`);
+  }
+  const sectionValid = isValidSection(raw.section);
+  if (!sectionValid) {
+    errors.push(
+      `${prefix}.section: Phải thuộc dokkai | bunpou | part5 | part6 | part7.`,
+    );
+  } else if (
+    examValid &&
+    !isSectionCompatibleWithExam(raw.exam as ExamType, raw.section as StudySection)
+  ) {
+    errors.push(`${prefix}.section: Không khớp với kỳ thi ${String(raw.exam)}.`);
+  }
+  if (!isNonEmptyString(raw.readingSetId)) {
+    errors.push(`${prefix}.readingSetId: Thiếu hoặc rỗng.`);
+  }
+  if (!isNonEmptyString(raw.readingSetTitle)) {
+    errors.push(`${prefix}.readingSetTitle: Thiếu hoặc rỗng.`);
+  }
+  if (!isNonEmptyString(raw.questionId)) {
+    errors.push(`${prefix}.questionId: Thiếu hoặc rỗng.`);
+  }
+  if (!isNonEmptyString(raw.term)) {
+    errors.push(`${prefix}.term: Thiếu hoặc rỗng.`);
+  }
+  if (!isNonEmptyString(raw.meaning)) {
+    errors.push(`${prefix}.meaning: Thiếu hoặc rỗng.`);
+  }
+  if (!isValidCategory(raw.category)) {
+    errors.push(`${prefix}.category: Phải thuộc grammar | vocab | trap.`);
+  }
+  if (raw.note !== undefined && typeof raw.note !== 'string') {
+    errors.push(`${prefix}.note: Phải là chuỗi ký tự nếu được cung cấp.`);
+  }
+  if (
+    typeof raw.missCount !== 'number' ||
+    !Number.isInteger(raw.missCount) ||
+    raw.missCount < 1
+  ) {
+    errors.push(`${prefix}.missCount: Phải là số nguyên >= 1.`);
+  }
+  if (typeof raw.lastMissedAt !== 'number' || !Number.isFinite(raw.lastMissedAt)) {
+    errors.push(`${prefix}.lastMissedAt: Phải là Unix timestamp (ms) hợp lệ.`);
+  }
+
+  if (errors.length > startErrLen) return null;
+
+  const trimmedNote =
+    typeof raw.note === 'string' && raw.note.trim().length > 0
+      ? raw.note.trim()
+      : undefined;
+
+  return {
+    id: (raw.id as string).trim(),
+    exam: raw.exam as ExamType,
+    section: raw.section as StudySection,
+    readingSetId: (raw.readingSetId as string).trim(),
+    readingSetTitle: (raw.readingSetTitle as string).trim(),
+    questionId: (raw.questionId as string).trim(),
+    term: (raw.term as string).trim(),
+    meaning: (raw.meaning as string).trim(),
+    category: raw.category as StudyKeyPointCategory,
+    ...(trimmedNote ? { note: trimmedNote } : {}),
+    missCount: raw.missCount as number,
+    lastMissedAt: raw.lastMissedAt as number,
+  };
+}
+
 /**
  * Validates either a raw ReadingSet[] array or an object { sets: ReadingSet[], mistakes?: unknown[] }.
  * Collects all schema errors in one pass without mutating inputs.
@@ -125,6 +323,7 @@ export function validateReadingImport(rawText: string): ImportValidationResult {
 
   let rawSets: unknown;
   let rawMistakes: unknown;
+  let rawNotes: unknown;
 
   if (Array.isArray(parsed)) {
     rawSets = parsed;
@@ -137,6 +336,7 @@ export function validateReadingImport(rawText: string): ImportValidationResult {
     }
     rawSets = parsed.sets;
     rawMistakes = parsed.mistakes;
+    rawNotes = parsed.notes;
   } else {
     return {
       ok: false,
@@ -177,11 +377,40 @@ export function validateReadingImport(rawText: string): ImportValidationResult {
       errors.push(`${prefix}.title: Thiếu hoặc chuỗi rỗng.`);
     }
 
-    if (!isValidExam(item.exam)) {
+    const examValid = isValidExam(item.exam);
+    if (!examValid) {
       errors.push(
-        `${prefix}.exam: Giá trị "${String(item.exam)}" không hợp lệ (chỉ chấp nhận JLPT_N3 | JLPT_N2 | TOEIC).`,
+        `${prefix}.exam: Giá trị "${String(item.exam)}" không hợp lệ (chỉ chấp nhận JLPT_N3 | JLPT_N2 | JLPT_N1 | TOEIC).`,
       );
     }
+
+    let validSection: StudySection | undefined;
+    if (item.section !== undefined) {
+      if (!isValidSection(item.section)) {
+        errors.push(
+          `${prefix}.section: Giá trị "${String(item.section)}" không hợp lệ (chỉ chấp nhận dokkai | bunpou | part5 | part6 | part7).`,
+        );
+      } else {
+        validSection = item.section;
+        if (examValid) {
+          const isToeic = item.exam === 'TOEIC';
+          if (isToeic && !TOEIC_SECTIONS.has(validSection)) {
+            errors.push(
+              `${prefix}.section: Đề TOEIC chỉ chấp nhận section thuộc part5 | part6 | part7.`,
+            );
+          } else if (!isToeic && !JLPT_SECTIONS.has(validSection)) {
+            errors.push(
+              `${prefix}.section: Đề JLPT chỉ chấp nhận section thuộc dokkai | bunpou.`,
+            );
+          }
+        }
+      }
+    }
+
+    const effectiveSection: StudySection | null =
+      validSection ?? (examValid ? inferReadingSection({ exam: item.exam as ExamType }) : null);
+    const allowsEmptyPassages =
+      effectiveSection === 'bunpou' || effectiveSection === 'part5';
 
     const targetTimeSec = item.targetTimeSec;
     if (
@@ -193,7 +422,7 @@ export function validateReadingImport(rawText: string): ImportValidationResult {
     }
 
     const passages: PassageBlock[] = [];
-    if (!Array.isArray(item.passages) || item.passages.length === 0) {
+    if (!Array.isArray(item.passages) || (!allowsEmptyPassages && item.passages.length === 0)) {
       errors.push(`${prefix}.passages: Phải có ít nhất 1 đoạn văn.`);
     } else {
       const seenPassageIds = new Set<string>();
@@ -301,14 +530,18 @@ export function validateReadingImport(rawText: string): ImportValidationResult {
       });
     }
 
+    const validKeyPoints = validateKeyPoints(item.keyPoints, prefix, errors);
+
     if (errors.length === startErrLen) {
       validSets.push({
         id,
         exam: item.exam as ExamType,
+        ...(validSection ? { section: validSection } : {}),
         title,
         passages,
         questions,
         targetTimeSec: Math.round(targetTimeSec as number),
+        ...(validKeyPoints !== undefined ? { keyPoints: validKeyPoints } : {}),
       });
     }
   });
@@ -326,13 +559,29 @@ export function validateReadingImport(rawText: string): ImportValidationResult {
     }
   }
 
+  let validatedNotes: AutoNoteEntry[] | undefined;
+  if (rawNotes !== undefined) {
+    if (!Array.isArray(rawNotes)) {
+      errors.push('notes: Phải là một mảng nếu được cung cấp.');
+    } else {
+      validatedNotes = [];
+      rawNotes.forEach((n, nIdx) => {
+        const entry = validateAutoNoteEntry(n, nIdx, errors);
+        if (entry) validatedNotes!.push(entry);
+      });
+    }
+  }
+
   if (errors.length > 0) {
     return { ok: false, errors };
   }
 
-  return validatedMistakes !== undefined
-    ? { ok: true, sets: validSets, mistakes: validatedMistakes }
-    : { ok: true, sets: validSets };
+  return {
+    ok: true,
+    sets: validSets,
+    ...(validatedMistakes !== undefined ? { mistakes: validatedMistakes } : {}),
+    ...(validatedNotes !== undefined ? { notes: validatedNotes } : {}),
+  };
 }
 
 export function mergeReadingSets(

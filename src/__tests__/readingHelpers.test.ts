@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { HighlightRange, QuestionItem } from '../types/reading';
 import {
+  PACE_WARNING_THRESHOLD_SEC,
   buildAnnotatedRuns,
+  calculatePaceSec,
   calculateScore,
   formatSeconds,
   splitTextWithHighlights,
@@ -149,5 +151,30 @@ describe('buildAnnotatedRuns', () => {
       { text: '地方', reading: 'ちほう', highlighted: true, highlightIds: ['h1'] },
       { text: 'へ', highlighted: false, highlightIds: [] },
     ]);
+  });
+});
+
+describe('calculatePaceSec', () => {
+  it('computes rounded average seconds per question accurately', () => {
+    expect(calculatePaceSec(200, 10)).toBe(20);
+    expect(calculatePaceSec(205, 10)).toBe(21);
+    expect(calculatePaceSec(125, 4)).toBe(31);
+    expect(calculatePaceSec(150, 5)).toBe(30);
+  });
+
+  it('returns 0 safely for non-positive question counts or invalid elapsed values', () => {
+    expect(calculatePaceSec(120, 0)).toBe(0);
+    expect(calculatePaceSec(120, -4)).toBe(0);
+    expect(calculatePaceSec(0, 10)).toBe(0);
+    expect(calculatePaceSec(-30, 5)).toBe(0);
+    expect(calculatePaceSec(Number.NaN, 5)).toBe(0);
+    expect(calculatePaceSec(Number.POSITIVE_INFINITY, 5)).toBe(0);
+    expect(calculatePaceSec(120, Number.NaN)).toBe(0);
+  });
+
+  it('exposes real-exam pace warning thresholds for Part 5 and Part 6', () => {
+    expect(PACE_WARNING_THRESHOLD_SEC.part5).toBe(20);
+    expect(PACE_WARNING_THRESHOLD_SEC.part6).toBe(30);
+    expect(PACE_WARNING_THRESHOLD_SEC.part7).toBeGreaterThan(PACE_WARNING_THRESHOLD_SEC.part6);
   });
 });
